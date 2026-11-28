@@ -6,10 +6,11 @@ Built with the same architecture as [vscode-tortoise-svn](https://github.com/lud
 
 ## Installation
 
-Not published on the Marketplace. Install manually:
+Not published on the Marketplace. Download the `.vsix` from
+[Releases](https://github.com/ludekvodicka/vscode-tortoise-git/releases) and install it:
 
 ```
-code --install-extension tortoise-git-0.1.0.vsix
+code --install-extension tortoise-git-0.1.1.vsix
 ```
 
 Or in VS Code: `Ctrl+Shift+P` > `Extensions: Install from VSIX...` > select the file.
@@ -27,7 +28,7 @@ code --install-extension tortoise-git-*.vsix
 
 ## Requirements
 
-**Windows only.** Requires [TortoiseGit](https://tortoisegit.org/) installed. The extension auto-detects `TortoiseGitProc.exe` from the registry. If detection fails, set `TortoiseGit.tortoiseGitProcExePath` in VS Code settings.
+**Windows only.** Requires [TortoiseGit](https://tortoisegit.org/) installed. The extension auto-detects `TortoiseGitProc.exe` from standard install directories and the Windows registry (diagnostics are written to the **TortoiseGit** output channel). If detection fails, set `TortoiseGit.tortoiseGitProcExePath` in VS Code settings.
 
 ## Features
 
@@ -80,6 +81,11 @@ Commands automatically detect which workspace folder the target file belongs to.
 | `TortoiseGit.showPath.exclude` | `["**/{node_modules,bower_components}/**"]` | Glob patterns to exclude from path picker |
 
 ## Change Log
+
+### Version 0.1.1
+* Harden `TortoiseGitProc.exe` detection: probe standard Windows install paths before falling back to 64-bit and `WOW6432Node` registry queries, re-resolve on demand without restarting VS Code, and log diagnostics to the `TortoiseGit` output channel
+* Fix extension icon to display `GIT` with Git brand color
+* Migrate build and tooling to Atomix Lite (`pnpm`, `esbuild` CJS bundle, strict TypeScript 6, `oxlint`, `Vitest`)
 
 ### Version 0.1.0
 * Initial release

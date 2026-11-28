@@ -1,3 +1,8 @@
+### Version 0.1.1
+* Harden `TortoiseGitProc.exe` detection: probe standard Windows install paths before falling back to 64-bit and `WOW6432Node` registry queries, re-resolve on demand without restarting VS Code, and log diagnostics to the `TortoiseGit` output channel
+* Fix extension icon to display `GIT` with Git brand color
+* Migrate build and tooling to Atomix Lite (`pnpm`, `esbuild` CJS bundle, strict TypeScript 6, `oxlint`, `Vitest`)
+
 ### Version 0.1.0
 * Initial release
 * All TortoiseGit commands: pull, push, fetch, commit, revert, log, diff, merge, check for modifications, repository browser, switch/checkout, resolve, stash save/pop, revision graph, tag, branch, rebase, cleanup, reflog, browse references, settings

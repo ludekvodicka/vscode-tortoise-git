@@ -2,7 +2,7 @@
   "name": "tortoise-git",
   "displayName": "TortoiseGit",
   "description": "TortoiseGit integration for VS Code — commit, push, pull, log, diff, blame, check for modifications, and more.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "ludekvodicka",
   "icon": "icon.png",
   "license": "MIT",
