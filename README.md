@@ -19,9 +19,9 @@ Or in VS Code: `Ctrl+Shift+P` > `Extensions: Install from VSIX...` > select the 
 ```bash
 git clone https://github.com/ludekvodicka/vscode-tortoise-git.git
 cd vscode-tortoise-git
-npm install
-npm run compile
-npx @vscode/vsce package --allow-missing-repository
+pnpm install
+pnpm run check
+pnpm exec vsce package --no-dependencies
 code --install-extension tortoise-git-*.vsix
 ```
 

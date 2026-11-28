@@ -1,9 +1,8 @@
-'use strict';
 import * as vscode from 'vscode';
 import * as child_process from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
-import glob = require('glob');
+import glob from 'glob';
 
 const DIRECTORY_ACTIONS: string[] = [
     'pull', 'push', 'fetch', 'commit', 'revert', 'log', 'diff',
@@ -22,38 +21,43 @@ interface GitQuickPickItem extends vscode.QuickPickItem {
     path: string;
 }
 
+export function buildTortoiseGitCommand(exePath: string, action: string, targetPath: string, autoClose: boolean): string {
+    const closeonend = autoClose ? 3 : 0;
+    return `"${exePath}" /command:${action} /path:"${targetPath}" /closeonend:${closeonend}`;
+}
+
 function getWorkspaceRootForPath(fsPath?: string): string | undefined {
     if (fsPath) {
-        let folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(fsPath));
-        if (folder) {
+        const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(fsPath));
+        if (folder)
             return folder.uri.fsPath;
-        }
     }
-    let activeUri = vscode.window.activeTextEditor?.document.uri;
+    const activeUri = vscode.window.activeTextEditor?.document.uri;
     if (activeUri) {
-        let folder = vscode.workspace.getWorkspaceFolder(activeUri);
-        if (folder) {
+        const folder = vscode.workspace.getWorkspaceFolder(activeUri);
+        if (folder)
             return folder.uri.fsPath;
-        }
     }
     return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }
 
-export function activate(context: vscode.ExtensionContext) {
-    let tortoiseCommand = new TortoiseCommand();
+export function activate(context: vscode.ExtensionContext): void {
+    const outputChannel = vscode.window.createOutputChannel('TortoiseGit');
+    context.subscriptions.push(outputChannel);
+    const tortoiseCommand = new TortoiseCommand(outputChannel);
 
     DIRECTORY_ACTIONS.forEach((action) => {
-        let disposable = vscode.commands.registerCommand(`workspace tortoise-git ${action}`, (uri?: vscode.Uri) => {
-            tortoiseCommand.exec(action, uri?.fsPath || getWorkspaceRootForPath());
+        const disposable = vscode.commands.registerCommand(`workspace tortoise-git ${action}`, (uri?: vscode.Uri) => {
+            tortoiseCommand.exec(action, uri?.fsPath || getWorkspaceRootForPath() || '');
         });
         context.subscriptions.push(disposable);
     });
 
     FILE_ACTIONS.forEach((action) => {
-        let disposable = vscode.commands.registerCommand(`file tortoise-git ${action}`, (uri?: vscode.Uri) => {
-            let filePath = uri?.fsPath || vscode.window.activeTextEditor?.document.uri.fsPath;
+        const disposable = vscode.commands.registerCommand(`file tortoise-git ${action}`, (uri?: vscode.Uri) => {
+            const filePath = uri?.fsPath || vscode.window.activeTextEditor?.document.uri.fsPath;
             if (!filePath) {
-                vscode.window.showWarningMessage('This command requires an open file in the text editor.');
+                void vscode.window.showWarningMessage('This command requires an open file in the text editor.');
                 return;
             }
             tortoiseCommand.exec(action, filePath);
@@ -61,42 +65,35 @@ export function activate(context: vscode.ExtensionContext) {
         context.subscriptions.push(disposable);
     });
 
-    let disposableNeedChoose = vscode.commands.registerCommand('tortoise-git ...', (uri: vscode.Uri) => {
-        let uriInfo = new UriInfo(uri?.fsPath);
-        let actionQuickPickItems = uriInfo.getActionQuickPickItem();
-        vscode.window.showQuickPick<GitQuickPickItem>(actionQuickPickItems).then((quickPickItem) => {
-            if (quickPickItem) {
-                tortoiseCommand.exec(quickPickItem.action, quickPickItem.path);
-            }
-        });
+    const disposableNeedChoose = vscode.commands.registerCommand('tortoise-git ...', async (uri?: vscode.Uri) => {
+        const uriInfo = new UriInfo(uri?.fsPath);
+        const actionQuickPickItems = uriInfo.getActionQuickPickItem();
+        const quickPickItem = await vscode.window.showQuickPick<GitQuickPickItem>(actionQuickPickItems);
+        if (quickPickItem?.action)
+            tortoiseCommand.exec(quickPickItem.action, quickPickItem.path);
     });
     context.subscriptions.push(disposableNeedChoose);
 
-    let disposableDropdown = vscode.commands.registerCommand('tortoise-git ...(select path)', () => {
-        let rootPath = getWorkspaceRootForPath();
+    const disposableDropdown = vscode.commands.registerCommand('tortoise-git ...(select path)', async () => {
+        const rootPath = getWorkspaceRootForPath();
         if (!rootPath) {
-            vscode.window.showWarningMessage('No workspace folder open.');
+            void vscode.window.showWarningMessage('No workspace folder open.');
             return;
         }
-        getQuickPickItemsFromDir(rootPath).then(quickPickItems => {
-            return vscode.window.showQuickPick<GitQuickPickItem>(quickPickItems);
-        }).then(selectedPath => {
-            if (!selectedPath) {
-                return;
-            }
-            let uriInfo = new UriInfo(selectedPath.path);
-            let actionQuickPickItems = uriInfo.getActionQuickPickItem();
-            vscode.window.showQuickPick<GitQuickPickItem>(actionQuickPickItems).then((action) => {
-                if (action) {
-                    tortoiseCommand.exec(action.action, action.path);
-                }
-            });
-        });
+        const quickPickItems = await getQuickPickItemsFromDir(rootPath);
+        const selectedPath = await vscode.window.showQuickPick<GitQuickPickItem>(quickPickItems);
+        if (!selectedPath)
+            return;
+        const uriInfo = new UriInfo(selectedPath.path);
+        const actionQuickPickItems = uriInfo.getActionQuickPickItem();
+        const action = await vscode.window.showQuickPick<GitQuickPickItem>(actionQuickPickItems);
+        if (action?.action)
+            tortoiseCommand.exec(action.action, action.path);
     });
     context.subscriptions.push(disposableDropdown);
 
     // Context menu commands — short titles, URI-aware
-    const CONTEXT_ACTIONS: { action: string, id: string }[] = [
+    const CONTEXT_ACTIONS: { action: string; id: string }[] = [
         { action: 'pull', id: 'tortoise-git.ctx.pull' },
         { action: 'push', id: 'tortoise-git.ctx.push' },
         { action: 'commit', id: 'tortoise-git.ctx.commit' },
@@ -106,40 +103,38 @@ export function activate(context: vscode.ExtensionContext) {
         { action: 'revert', id: 'tortoise-git.ctx.revert' },
         { action: 'add', id: 'tortoise-git.ctx.add' },
         { action: 'stashsave', id: 'tortoise-git.ctx.stashsave' },
-        { action: 'blame', id: 'tortoise-git.ctx.blame' },
+        { action: 'blame', id: 'tortoise-git.ctx.blame' }
     ];
     CONTEXT_ACTIONS.forEach(({ action, id }) => {
-        let disposable = vscode.commands.registerCommand(id, (uri?: vscode.Uri) => {
-            tortoiseCommand.exec(action, uri?.fsPath || getWorkspaceRootForPath(uri?.fsPath));
+        const disposable = vscode.commands.registerCommand(id, (uri?: vscode.Uri) => {
+            tortoiseCommand.exec(action, uri?.fsPath || getWorkspaceRootForPath(uri?.fsPath) || '');
         });
         context.subscriptions.push(disposable);
     });
 
     // Workspace-level action picker
-    let disposableWorkspaceCtx = vscode.commands.registerCommand('tortoise-git.ctx.workspace', (uri?: vscode.Uri) => {
-        let rootPath = getWorkspaceRootForPath(uri?.fsPath);
+    const disposableWorkspaceCtx = vscode.commands.registerCommand('tortoise-git.ctx.workspace', async (uri?: vscode.Uri) => {
+        const rootPath = getWorkspaceRootForPath(uri?.fsPath);
         if (!rootPath) {
-            vscode.window.showWarningMessage('No workspace folder open.');
+            void vscode.window.showWarningMessage('No workspace folder open.');
             return;
         }
-        let uriInfo = new UriInfo(rootPath);
-        let actionQuickPickItems = uriInfo.getActionQuickPickItem();
-        vscode.window.showQuickPick<GitQuickPickItem>(actionQuickPickItems).then((quickPickItem) => {
-            if (quickPickItem) {
-                tortoiseCommand.exec(quickPickItem.action, quickPickItem.path);
-            }
-        });
+        const uriInfo = new UriInfo(rootPath);
+        const actionQuickPickItems = uriInfo.getActionQuickPickItem();
+        const quickPickItem = await vscode.window.showQuickPick<GitQuickPickItem>(actionQuickPickItems);
+        if (quickPickItem?.action)
+            tortoiseCommand.exec(quickPickItem.action, quickPickItem.path);
     });
     context.subscriptions.push(disposableWorkspaceCtx);
 
     // TortoiseGit settings dialog
-    let disposableSettings = vscode.commands.registerCommand('tortoise-git.settings', () => {
+    const disposableSettings = vscode.commands.registerCommand('tortoise-git.settings', () => {
         tortoiseCommand.exec('settings', '');
     });
     context.subscriptions.push(disposableSettings);
 
     // Status bar item — click to open Check for Modifications
-    let statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
+    const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
     statusBarItem.text = '$(git-branch) TGit';
     statusBarItem.tooltip = 'TortoiseGit: Check for Modifications';
     statusBarItem.command = 'workspace tortoise-git repostatus';
@@ -147,21 +142,21 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(statusBarItem);
 }
 
-export function deactivate() {
+export function deactivate(): void {
+    // Nothing to clean up beyond context.subscriptions.
 }
 
 function getQuickPickItemsFromDir(dirPath: string): Promise<GitQuickPickItem[]> {
     return new Promise<GitQuickPickItem[]>((resolve, reject) => {
-        let quickPickItems: GitQuickPickItem[] = [{
+        const quickPickItems: GitQuickPickItem[] = [{
             label: dirPath,
             description: dirPath,
             path: dirPath
         }];
-        let ignore: any = vscode.workspace.getConfiguration('TortoiseGit').get('showPath.exclude');
-        let options: any = { cwd: dirPath, mark: true };
-        if (Array.isArray(ignore) && ignore.length > 0) {
+        const ignore = vscode.workspace.getConfiguration('TortoiseGit').get<string[]>('showPath.exclude');
+        const options: glob.IOptions = { cwd: dirPath, mark: true };
+        if (Array.isArray(ignore) && ignore.length > 0)
             options.ignore = ignore;
-        }
         glob('**', options, (err, paths) => {
             if (err) {
                 reject(err);
@@ -169,9 +164,8 @@ function getQuickPickItemsFromDir(dirPath: string): Promise<GitQuickPickItem[]> 
             }
             paths.forEach(file => {
                 let lastSep = file.lastIndexOf('/') + 1;
-                if (lastSep === file.length) {
+                if (lastSep === file.length)
                     lastSep = 0;
-                }
                 quickPickItems.push({
                     label: file.substring(lastSep),
                     description: file.substring(0, lastSep),
@@ -190,18 +184,13 @@ class UriInfo {
 
     constructor(uri?: string) {
         this.path = uri || getWorkspaceRootForPath() || '';
-        let stat: fs.Stats = fs.statSync(this.path);
+        const stat: fs.Stats = fs.statSync(this.path);
         this.isFile = stat.isFile();
         this.isDirectory = stat.isDirectory();
     }
 
     public getActionQuickPickItem(): GitQuickPickItem[] {
-        let actions: string[];
-        if (this.isFile) {
-            actions = FILE_ACTIONS;
-        } else {
-            actions = DIRECTORY_ACTIONS;
-        }
+        const actions = this.isFile ? FILE_ACTIONS : DIRECTORY_ACTIONS;
         return actions.map<GitQuickPickItem>(action => ({
             label: 'git ' + action,
             description: this.path,
@@ -211,70 +200,129 @@ class UriInfo {
     }
 }
 
+function fileExists(filePath: string): boolean {
+    if (!filePath)
+        return false;
+    try {
+        return fs.statSync(filePath).isFile();
+    } catch {
+        return false;
+    }
+}
+
+// Resolve TortoiseGitProc.exe with several independent strategies, in order of
+// reliability, so that a single failing mechanism (e.g. `reg query` being
+// unavailable inside the VS Code extension host) does not break the extension.
+function resolveTortoiseGitProcExePath(log: (msg: string) => void): string {
+    // 1. Explicit user setting wins — skip all auto-detection.
+    const configured = vscode.workspace.getConfiguration('TortoiseGit').get<string>('tortoiseGitProcExePath') || '';
+    if (configured) {
+        log(`Using configured path: ${configured} (exists: ${fileExists(configured)})`);
+        return configured;
+    }
+
+    // 2. Probe well-known install locations. Fast, no subprocess, works even
+    //    when `reg`/`cmd.exe` cannot be spawned from the extension host.
+    const bases = [process.env['ProgramW6432'], process.env['ProgramFiles'], process.env['ProgramFiles(x86)']];
+    const candidates = bases
+        .filter((base): base is string => !!base)
+        .map(base => path.join(base, 'TortoiseGit', 'bin', 'TortoiseGitProc.exe'));
+    for (const candidate of candidates) {
+        if (fileExists(candidate)) {
+            log(`Found via known install path: ${candidate}`);
+            return candidate;
+        }
+    }
+    log(`Not found in known install paths: ${candidates.join(', ') || '(none)'}`);
+
+    // 3. Registry fallback — try both the native and the 32-bit (WOW6432Node) views.
+    const regCommands = [
+        'reg query HKEY_LOCAL_MACHINE\\SOFTWARE\\TortoiseGit /v ProcPath',
+        'reg query HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\TortoiseGit /v ProcPath'
+    ];
+    for (const cmd of regCommands) {
+        try {
+            const result = child_process.execSync(cmd, { windowsHide: true }).toString();
+            const match = result.match(/REG_SZ\s+(.+\.exe)/i);
+            if (match) {
+                const found = match[1].trim();
+                log(`Found via registry: ${found} (exists: ${fileExists(found)})`);
+                return found;
+            }
+        } catch (error) {
+            log(`Registry query failed [${cmd}]: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    log('TortoiseGitProc.exe could not be located by any strategy.');
+    return '';
+}
+
 class TortoiseCommand {
     private tortoiseGitProcExePath: string;
+    private outputChannel: vscode.OutputChannel;
 
-    constructor() {
-        this.tortoiseGitProcExePath = this._getTortoiseGitProcExePath();
+    constructor(outputChannel: vscode.OutputChannel) {
+        this.outputChannel = outputChannel;
+        this.tortoiseGitProcExePath = resolveTortoiseGitProcExePath(msg => this._log(msg));
+    }
+
+    private _log(msg: string): void {
+        this.outputChannel.appendLine(msg);
     }
 
     public tortoiseGitProcExePathIsExist(): boolean {
-        try {
-            let stat = fs.statSync(this.tortoiseGitProcExePath);
-            return stat.isFile();
-        } catch (err) {
-            return false;
-        }
+        return fileExists(this.tortoiseGitProcExePath);
     }
 
-    private _getTortoiseGitProcExePath(): string {
-        let tortoiseGitProcExePath = vscode.workspace.getConfiguration('TortoiseGit').get<string>('tortoiseGitProcExePath') || '';
-        if (!tortoiseGitProcExePath) {
-            try {
-                let result = child_process.execSync(
-                    'reg query HKEY_LOCAL_MACHINE\\SOFTWARE\\TortoiseGit /v ProcPath'
-                ).toString();
-                let match = result.match(/REG_SZ\s+(.+\.exe)/i);
-                if (match) {
-                    tortoiseGitProcExePath = match[1].trim();
-                }
-            } catch (error) {
-                // TortoiseGit not found in registry
-            }
-        }
-        return tortoiseGitProcExePath;
+    // Re-resolve on demand if the cached path is no longer valid (e.g. TortoiseGit
+    // was installed/updated after the extension activated). Avoids forcing a full
+    // VS Code restart for the path to be picked up.
+    private _ensurePath(): boolean {
+        if (this.tortoiseGitProcExePathIsExist())
+            return true;
+        this._log(`Cached TortoiseGitProc.exe path invalid ("${this.tortoiseGitProcExePath}") — re-resolving.`);
+        this.tortoiseGitProcExePath = resolveTortoiseGitProcExePath(msg => this._log(msg));
+        return this.tortoiseGitProcExePathIsExist();
     }
 
     private _getTargetPath(fileUri: string): string {
-        if (fileUri) {
+        if (fileUri)
             return fileUri;
-        }
-        if (vscode.window.activeTextEditor?.document) {
+        if (vscode.window.activeTextEditor?.document)
             return vscode.window.activeTextEditor.document.fileName;
-        }
         return getWorkspaceRootForPath() || '';
     }
 
     private _getCommand(action: string, fileUri: string): string {
-        let closeonend = vscode.workspace.getConfiguration('TortoiseGit').get('autoCloseUpdateDialog') ? 3 : 0;
-        let targetPath = this._getTargetPath(fileUri);
-        return `"${this.tortoiseGitProcExePath}" /command:${action} /path:"${targetPath}" /closeonend:${closeonend}`;
+        const autoClose = Boolean(vscode.workspace.getConfiguration('TortoiseGit').get<boolean>('autoCloseUpdateDialog'));
+        const targetPath = this._getTargetPath(fileUri);
+        return buildTortoiseGitCommand(this.tortoiseGitProcExePath, action, targetPath, autoClose);
     }
 
-    exec(action: string, fileUri: string) {
-        let fileSave: Thenable<boolean> | Promise<void>;
-        if (action === 'revert') {
-            fileSave = vscode.workspace.saveAll();
-        } else {
-            fileSave = Promise.resolve();
-        }
+    exec(action: string, fileUri: string): void {
+        const fileSave: PromiseLike<unknown> = action === 'revert'
+            ? vscode.workspace.saveAll()
+            : Promise.resolve();
 
-        fileSave.then(() => {
-            child_process.exec(this._getCommand(action, fileUri), (error) => {
-                if (error && !this.tortoiseGitProcExePathIsExist()) {
-                    vscode.window.showErrorMessage(
-                        'TortoiseGitProc.exe not found. Set "TortoiseGit.tortoiseGitProcExePath" in settings and restart VS Code.'
-                    );
+        void Promise.resolve(fileSave).then(() => {
+            if (!this._ensurePath()) {
+                this._log('Aborting: no valid TortoiseGitProc.exe path could be resolved.');
+                void vscode.window.showErrorMessage(
+                    'TortoiseGitProc.exe not found. Set "TortoiseGit.tortoiseGitProcExePath" in settings (see the "TortoiseGit" output channel for details).'
+                );
+                return;
+            }
+            const command = this._getCommand(action, fileUri);
+            this._log(`Executing: ${command}`);
+            child_process.exec(command, (error) => {
+                if (error) {
+                    this._log(`Command failed: ${error.message}`);
+                    if (!this.tortoiseGitProcExePathIsExist()) {
+                        void vscode.window.showErrorMessage(
+                            'TortoiseGitProc.exe not found. Set "TortoiseGit.tortoiseGitProcExePath" in settings (see the "TortoiseGit" output channel for details).'
+                        );
+                    }
                 }
             });
         });

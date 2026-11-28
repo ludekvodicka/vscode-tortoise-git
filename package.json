@@ -14,13 +14,15 @@
   "bugs": {
     "url": "https://github.com/ludekvodicka/vscode-tortoise-git/issues"
   },
+  "type": "module",
   "engines": {
-    "vscode": "^1.74.0"
+    "vscode": "^1.74.0",
+    "node": ">=24"
   },
   "categories": [
     "Other"
   ],
-  "main": "./out/src/extension",
+  "main": "./out/extension.cjs",
   "contributes": {
     "commands": [
       { "command": "workspace tortoise-git pull", "title": "Workspace: Git Pull" },
@@ -138,17 +140,27 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npx tsc -p ./",
-    "compile": "npx tsc -p ./",
-    "watch": "npx tsc -watch -p ./"
+    "build": "node scripts/build.mjs",
+    "vscode:prepublish": "pnpm run build",
+    "compile": "pnpm run build",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --type-aware",
+    "test": "vitest run",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build"
   },
   "devDependencies": {
     "@types/glob": "^7.2.0",
-    "@types/node": "^16.18.0",
+    "@types/node": "26.6.11",
     "@types/vscode": "^1.74.0",
-    "typescript": "^5.0.0"
+    "@vscode/vsce": "^3.4.0",
+    "esbuild": "^0.25.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2008",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "glob": "^7.0.6"
-  }
+  },
+  "packageManager": "pnpm@12.8.1"
 }
