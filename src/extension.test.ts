@@ -4,8 +4,10 @@ vi.mock("vscode", () => ({}));
 
 import { buildTortoiseGitCommand } from "./extension";
 
-describe("buildTortoiseGitCommand", () => {
-  it("builds a quoted TortoiseGitProc command with closeonend 0 by default", () => {
+describe("buildTortoiseGitCommand", () =>
+{
+  it("builds a quoted TortoiseGitProc command with closeonend 0 by default", () =>
+  {
     const command = buildTortoiseGitCommand(
       "C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe",
       "log",
@@ -13,11 +15,12 @@ describe("buildTortoiseGitCommand", () => {
       false
     );
     expect(command).toBe(
-      '"C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe" /command:log /path:"Q:\\Applications\\My Repo\\src\\index.ts" /closeonend:0'
+      "\"C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe\" /command:log /path:\"Q:\\Applications\\My Repo\\src\\index.ts\" /closeonend:0"
     );
   });
 
-  it("sets closeonend 3 when autoCloseUpdateDialog is enabled", () => {
+  it("sets closeonend 3 when autoCloseUpdateDialog is enabled", () =>
+  {
     const command = buildTortoiseGitCommand(
       "C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe",
       "pull",
@@ -25,11 +28,12 @@ describe("buildTortoiseGitCommand", () => {
       true
     );
     expect(command).toBe(
-      '"C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe" /command:pull /path:"Q:\\Applications\\Repo" /closeonend:3'
+      "\"C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe\" /command:pull /path:\"Q:\\Applications\\Repo\" /closeonend:3"
     );
   });
 
-  it("handles empty target paths for settings", () => {
+  it("handles empty target paths for settings", () =>
+  {
     const command = buildTortoiseGitCommand(
       "C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe",
       "settings",
@@ -37,7 +41,7 @@ describe("buildTortoiseGitCommand", () => {
       false
     );
     expect(command).toBe(
-      '"C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe" /command:settings /path:"" /closeonend:0'
+      "\"C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitProc.exe\" /command:settings /path:\"\" /closeonend:0"
     );
   });
 });
